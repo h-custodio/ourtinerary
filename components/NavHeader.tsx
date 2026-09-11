@@ -5,23 +5,21 @@ import LogoutButton from "@/components/LogoutButton";
 import { buttonVariants } from "@/components/ui/button";
 
 const NavHeader = async () => {
-  // verify that user is authenticated
   const supabaseServer = await createClient();
 
   const {
     data: { user },
-    error,
   } = await supabaseServer.auth.getUser();
-
-  if (error) {
-    console.error("Failed to get user:", error);
-    return;
-  }
 
   return (
     <div className="flex justify-between">
-      <Link href="/" className="text-3xl font-bold">
-        ourtinerary
+      <Link href="/" className="flex items-center gap-2">
+        <img
+          src="/logo.jpg"
+          alt="ourtinerary logo"
+          className="max-h-10 w-auto"
+        />
+        <p className="text-3xl font-bold">OURTINERARY</p>
       </Link>
 
       <nav>

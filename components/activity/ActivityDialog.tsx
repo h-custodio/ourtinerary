@@ -1,7 +1,4 @@
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-
-import useActivity from "@/hooks/useActivities";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -23,13 +20,20 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Activity } from "@/types/activity";
+
+import { Activity} from "@/types/activity";
 import { Plan } from "@/types/plan";
+import { validateTimeInterval } from "@/utils/dateAndTimeUtils";
 
 // props for open and closing popup
 type ActivityDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onActivitySaved: () => void;
+  activities: Activity[];
+  createActivity: (data: any) => Promise<Activity>;
+  updateActivity: (id: string, data: any) => Promise<null | undefined>;
+  deleteActivity: (id: string) => Promise<null | undefined>;
 };
 
 // an optional parameter to be passed
@@ -39,33 +43,38 @@ type ActivityFormProps = {
 };
 
 // plan needs to be passed for primary key reference
-type Props = ActivityDialogProps & ActivityFormProps & {
-  plan: Plan;
-};
+type Props = ActivityDialogProps &
+  ActivityFormProps & {
+    plan: Plan;
+  };
 
 export default function ActivityDialog({
   plan,
   open,
   onOpenChange,
   activity,
+  onActivitySaved,
+  activities,
+  createActivity,
+  updateActivity,
+  deleteActivity,
 }: Props) {
-  const { error: activityError, loading, createActivity, updateActivity, deleteActivity } =
-useActivity(plan.plan_id);
-
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [location, setLocation] = useState("");
-
   const [formError, setFormError] = useState<string | null>(null);
   const [isErrorOpen, setIsErrorOpen] = useState<boolean>(false);
 
-  const [currentActivity, setCurrentActivity] = useState<Activity | undefined>();
+  // prevents multiple save/delete requests from being sent at the same time
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // repopulate the inputs with existing activitiy's input
   // if it is being edited
   useEffect(() => {
+    if (!open) return;
+
     if (activity) {
       setTitle(activity.title);
       setDescription(activity.description);
@@ -79,8 +88,9 @@ useActivity(plan.plan_id);
       setEndTime("");
       setLocation("");
     }
-  }, [activity]);
 
+    setIsSubmitting(false);
+  }, [activity, open]);
 
   const handleError = (message: string) => {
     setFormError(message);
@@ -93,6 +103,8 @@ useActivity(plan.plan_id);
   };
 
   const handleSave = async () => {
+    // prevent spamming the submit button while the request is in progress
+    if (isSubmitting) return;
 
     if (!title.trim()) {
       handleError("Please Enter an Activity Title");
@@ -119,48 +131,75 @@ useActivity(plan.plan_id);
       return;
     }
 
+    const timeValidation = validateTimeInterval(
+      activities,
+      startTime,
+      endTime,
+      activity?.activity_id,
+    );
+
+    if (!timeValidation.isValid) {
+      handleError(timeValidation.message);
+      return;
+    }
+
     const activityData = {
-      title: title,
-      description: description,
+      title: title.trim(),
+      description: description.trim(),
       start_time: startTime,
       end_time: endTime,
-      location: location,
+      location: location.trim(),
       plan_id: plan.plan_id,
     };
 
+    setIsSubmitting(true);
+
     try {
-      if (currentActivity) {
-        await updateActivity(currentActivity.plan_id, activityData);
+      if (activity) {
+        await updateActivity(activity.activity_id, activityData);
       } else {
-        const createdActivity = await createActivity(activityData);
-
-        if (!createdActivity) {
-          return;
-        }
-
-        setCurrentActivity(createdActivity);
-        console.log("activity created");
+        await createActivity(activityData);
       }
-    } catch {
-      console.error("Error saving activity", activityError);
+
+      onActivitySaved();
+      onOpenChange(false);
+    } catch (error) {
+      console.error("Error saving activity:", error);
+      handleError("Failed to save activity");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!currentActivity) {
-      setFormError("Plan must be created first to be deleted");
-    return;
+    if (!activity) {
+      setFormError("There is no activity to delete");
+      return;
     }
 
-    await deleteActivity(currentActivity.plan_id);
-    onOpenChange(false); // close dialog
+    // prevent multiple delete requests from being sent at the same time
+    if (isSubmitting) return;
+
+    setIsSubmitting(true);
+
+    try {
+      await deleteActivity(activity.activity_id);
+
+      onActivitySaved(); // refresh activity list
+      onOpenChange(false); // close dialog
+    } catch (error) {
+      console.error("Error deleting activity:", error);
+      handleError("Failed to delete activity");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div>
       <AlertDialog
         open={isErrorOpen}
-        onOpenChange={(open) => !open && handleCloseError}
+        onOpenChange={(open) => !open && handleCloseError()}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -184,11 +223,12 @@ useActivity(plan.plan_id);
           <DialogHeader>
             <DialogTitle>Enter Activity Details</DialogTitle>
           </DialogHeader>
-          <form onSubmit={(e) => {
-            e.preventDefault();
-            handleSave();
-          }}
-            >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSave();
+            }}
+          >
             <div className="mb-3">
               <Label htmlFor="title" className="mb-1">
                 Activity Title
@@ -198,6 +238,7 @@ useActivity(plan.plan_id);
                 value={title}
                 placeholder="New Activity"
                 onChange={(e) => setTitle(e.target.value)}
+                disabled={isSubmitting}
               />
             </div>
 
@@ -210,6 +251,7 @@ useActivity(plan.plan_id);
                 value={description}
                 placeholder="Activity Description"
                 onChange={(e) => setDescription(e.target.value)}
+                disabled={isSubmitting}
               />
             </div>
 
@@ -223,6 +265,7 @@ useActivity(plan.plan_id);
                     type="time"
                     className="h-9 text-sm"
                     onChange={(e) => setStartTime(e.target.value)}
+                    disabled={isSubmitting}
                   />
                 </div>
 
@@ -238,6 +281,7 @@ useActivity(plan.plan_id);
                     type="time"
                     className="h-9 text-sm"
                     onChange={(e) => setEndTime(e.target.value)}
+                    disabled={isSubmitting}
                   />
                 </div>
               </div>
@@ -252,18 +296,27 @@ useActivity(plan.plan_id);
                 value={location}
                 placeholder="123 Main ST, Montreal, QC, H3Z 2Y7, Canada"
                 onChange={(e) => setLocation(e.target.value)}
+                disabled={isSubmitting}
               />
             </div>
 
             <div className="flex items-center justify-between">
               <div className="flex gap-1">
-
-                <Button type="submit">Submit</Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? "Saving..." : "Submit"}
+                </Button>
               </div>
 
-              <Button type="button" variant="destructive" onClick={handleDelete}>
-                Delete
-              </Button>
+              {activity && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={handleDelete}
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "Deleting..." : "Delete"}
+                </Button>
+              )}
             </div>
           </form>
         </DialogContent>

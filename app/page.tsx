@@ -35,30 +35,6 @@ export default function HomePage() {
 
       <div className="w-full border-t border-border" />
 
-      {/* <div className="flex justify-between w-full gap-10 my-16 text-start">
-          {[
-            {
-              title: "Discover",
-              desc: "Find unique activities available near you.",
-            },
-            {
-              title: "Gather",
-              desc: "Invite your friends with ease.",
-            },
-            {
-              title: "Plan",
-              desc: "Collaborate and coordinate your activities.",
-            },
-          ].map((item, index) => (
-            <div key={index} className="flex-1">
-              <h1 className="text-4xl font-bold">{item.title}</h1>
-              <p className="text-xl text-muted-foreground">{item.desc}</p>
-            </div>
-          ))}
-        </div>
-
-      <div className="w-full border-t border-border" /> */}
-
       <div className="my-17 text-start">
         <h2 className="text-3xl font-bold text-center mb-12">How it works</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -66,17 +42,17 @@ export default function HomePage() {
             {
               step: "01",
               title: "Create a Plan",
-              desc: "Set your dates, location, and activities.",
+              desc: "Set your dates, location, and key details.",
             },
             {
               step: "02",
-              title: "Invite your Friends",
-              desc: "Invite friends or family to your plans.",
+              title: "Add Activities",
+              desc: "Build out your itinerary with custom activities.",
             },
             {
               step: "03",
               title: "Lock in Plans",
-              desc: "Coordinate ideas and finalize your timeline with ease.",
+              desc: "Finalize your schedule and get ready to go!",
             },
           ].map((item) => (
             <div
@@ -101,7 +77,7 @@ export default function HomePage() {
           <div className="w-3 h-3 rounded-full bg-yellow-400/80" />
           <div className="w-3 h-3 rounded-full bg-green-400/80" />
         </div>
-        {/* Display a preview of plan-page/planForm  */}
+        {/* Display a preview of plans page's planForm  */}
         <img
           src="/plan-preview.png"
           alt="ourtinerary plan interface preview"
