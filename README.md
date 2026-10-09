@@ -26,7 +26,6 @@ The project focuses on building a product that is simple for users while still d
   - Location information
 - **Account dashboard** — View plans associated with the authenticated account.
 - **Plan membership** — Associate users with plans and manage membership records.
-- **Role-aware access control** — Plan members have clearance levels that determine what they can do.
 - **Database-level authorization** — Supabase Row Level Security policies independently enforce access rules at the database layer.
 - **Responsive UI** — Built with reusable React components and Tailwind CSS.
 
@@ -56,7 +55,7 @@ friend ─────────────── user
 
 This keeps plans, activities, users, and memberships independently manageable while allowing relationships to be enforced through foreign keys.
 
-### Defense-in-depth authorization
+### Design for authorization
 
 Authorization is not treated as a UI-only concern. The application performs client-side permission checks for a better user experience, while PostgreSQL RLS policies provide the authoritative database-level enforcement.
 
