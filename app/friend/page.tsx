@@ -1,5 +1,4 @@
-import FriendDisplay from "@/components/friend/FriendDisplay";
-
+import FriendHeader from "@/components/friend/FriendHeader";
 import { redirect } from "next/navigation";
 import createClient from "@/lib/supabase/server";
 
@@ -13,7 +12,7 @@ export default async function FriendPage() {
 
   if (error) {
     console.error("Failed to get user:", error);
-    return;
+    return null;
   }
 
   if (!user) {
@@ -21,5 +20,5 @@ export default async function FriendPage() {
     redirect("/auth/login");
   }
 
-  return <FriendDisplay user={user} />;
+  return <FriendHeader user={user} />;
 }

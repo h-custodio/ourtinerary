@@ -24,92 +24,77 @@ import { useFriends } from "@/hooks/useFriends";
 // Utility Functions
 import { fetchFriendProfiles } from "@/utils/friendUtils";
 
+import FriendList from "./FriendList";
 import type { User } from "@supabase/supabase-js";
 
-interface FriendDashboardProps {
-  user: User | null;
+interface FriendHeaderProps {
+  user: User;
 }
 
-const FriendDisplay = ({ user }: FriendDashboardProps) => {
+export default function FriendHeader({ user }: FriendHeaderProps) {
   // Extract CRUD methods and status flags from the custom friends hook
+  // (If useFriends returns `friends` or `refetch`, use that instead of local `friends` state)
   const {
     error: friendError,
     loading,
-    refetch,
     addFriend,
     updateFriend,
     deleteFriend,
   } = useFriends();
 
   // State Management
-  const [friends, setFriends] = useState<Friend[]>([]); // Raw friendship relationship data
-  const [filteredFriends, setFilteredFriends] = useState<User[]>([]); // Fetched profile objects for display
-  const [friendId, setFriendId] = useState<string>(""); // Form input for adding new friends
+  const [friends, setFriends] = useState<Friend[]>([]);
+  const [filteredFriends, setFilteredFriends] = useState<User[]>([]);
+  const [friendId, setFriendId] = useState<string>("");
   const [friendType, setFriendType] = useState<FriendType>(
-    FRIEND_TYPES.FRIENDS, // Currently active tab filter (FRIENDS, REQUESTS, or SENT)
+    FRIEND_TYPES.FRIENDS,
   );
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   // Transient error message state for form validations and API errors
   const [formError, setFormError] = useState<string | null>(null);
 
-  /**
-   * Helper function to render a temporary notification toast/banner
-   */
   const showError = (message: string) => {
     setFormError(message);
-
-    // Automatically clear the banner after 2.5 seconds
     setTimeout(() => {
       setFormError(null);
     }, 2500);
   };
 
-  /**
-   * Sends a new outgoing friend request
-   */
-  const handleAdd = async (friendId: string) => {
-    if (!friendId.trim()) {
+  const handleAdd = async (targetId: string) => {
+    if (!targetId.trim()) {
       showError("Please enter a friend ID.");
       return;
     }
 
     try {
-      await addFriend(friendId);
-      setFriendId(""); // Reset input on success
+      await addFriend(targetId.trim());
+      setFriendId("");
+      setIsDialogOpen(false);
     } catch {
       console.error("Error adding friend:", friendError);
       showError("Failed to add friend");
     }
   };
 
-  /**
-   * Accepts an incoming friend request
-   */
-  const handleUpdate = async (friendId: string) => {
+  const handleUpdate = async (targetId: string) => {
     try {
-      await updateFriend(friendId);
+      await updateFriend(targetId);
     } catch {
       console.error("Error updating friend request:", friendError);
       showError("Failed to accept friend request");
     }
   };
 
-  /**
-   * Removes a friend, declines a request, or cancels a sent request
-   */
-  const handleDelete = async (friendId: string) => {
+  const handleDelete = async (targetId: string) => {
     try {
-      await deleteFriend(friendId);
+      await deleteFriend(targetId);
     } catch {
       console.error("Error deleting friend relationship:", friendError);
       showError("Failed to delete friend");
     }
   };
 
-  /**
-   * Re-fetches matching user profiles whenever the active filter tab,
-   * underlying friend array, or current authenticated user changes.
-   */
   useEffect(() => {
     async function fetchTargetProfiles() {
       const profiles = await fetchFriendProfiles({
@@ -135,14 +120,14 @@ const FriendDisplay = ({ user }: FriendDashboardProps) => {
       {/* Header and Add Friend Dialog */}
       <div className="flex justify-between items-center">
         <h1 className="text-4xl font-black">Friends</h1>
-        <Dialog>
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger render={<Button size="lg">Add Friend</Button>} />
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Enter your Friend's ID</DialogTitle>
+              <DialogTitle>Enter your Friend&apos;s ID</DialogTitle>
             </DialogHeader>
             <Field>
-              <Label htmlFor="friendId">Name</Label>
+              <Label htmlFor="friendId">Friend ID</Label>
               <Input
                 id="friendId"
                 name="friendId"
@@ -153,7 +138,7 @@ const FriendDisplay = ({ user }: FriendDashboardProps) => {
             </Field>
             <DialogFooter>
               <DialogClose render={<Button variant="outline">Cancel</Button>} />
-              <Button onClick={() => handleAdd(friendId)}>
+              <Button disabled={loading} onClick={() => handleAdd(friendId)}>
                 Send Friend Request
               </Button>
             </DialogFooter>
@@ -191,72 +176,12 @@ const FriendDisplay = ({ user }: FriendDashboardProps) => {
       </div>
 
       {/* Friends List Render */}
-      <div>
-        {filteredFriends.length === 0 ? (
-          <p className="text-muted-foreground">No Friends Found</p>
-        ) : (
-          filteredFriends.map((friend) => (
-            <div
-              key={friend.id}
-              className="flex justify-between items-center border rounded-xl border-border bg-card p-3 mb-3 text-card-foreground shadow-sm"
-            >
-              {/* Profile Identifiers */}
-              <p className="pb-0 mb-0 font-bold">{friend.id}</p>
-
-              {/* Contextual Action Buttons depending on active tab */}
-              <div className="flex items-center gap-2">
-                {/* Accepted Friends Tab */}
-                {friendType === FRIEND_TYPES.FRIENDS && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleDelete(friend.id)}
-                    className="rounded-full"
-                  >
-                    Remove
-                  </Button>
-                )}
-
-                {/* Pending Incoming Requests Tab */}
-                {friendType === FRIEND_TYPES.REQUESTS && (
-                  <>
-                    <Button
-                      variant="default"
-                      size="sm"
-                      onClick={() => handleUpdate(friend.id)}
-                      className="rounded-full"
-                    >
-                      Accept
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleDelete(friend.id)}
-                      className="rounded-full"
-                    >
-                      Decline
-                    </Button>
-                  </>
-                )}
-
-                {/* Pending Outgoing Requests Tab */}
-                {friendType === FRIEND_TYPES.SENT && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleDelete(friend.id)}
-                    className="rounded-full"
-                  >
-                    Cancel
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+      <FriendList
+        filteredFriends={filteredFriends}
+        friendType={friendType}
+        handleUpdate={handleUpdate}
+        handleDelete={handleDelete}
+      />
     </div>
   );
-};
-
-export default FriendDisplay;
+}

@@ -13,7 +13,7 @@ export function useFriends() {
     setLoading(true);
     setError(null);
 
-    const { data: friends, error: friendError } = await supabase
+    const { data, error: friendError } = await supabase
       .from("friend")
       .select("*");
 
@@ -24,7 +24,7 @@ export function useFriends() {
       return;
     }
 
-    setFriends(friends);
+    setFriends(data ?? []);
     setLoading(false);
   }, []);
 
@@ -32,131 +32,103 @@ export function useFriends() {
     fetchFriends();
   }, [fetchFriends]);
 
-  const addFriend = async (friendId: string) => {
-    // Retrieve the sender's ID and throw error if not found
-    const { data: sender, error: senderError } = await supabase.auth.getUser();
+  const getAuthedUserAndTarget = async (friendId: string) => {
+    const { data, error: authError } = await supabase.auth.getUser();
+    const currentUser = data?.user;
 
-    if (senderError || !sender) {
-      const errorMessage = senderError?.message ?? "User is not authenticated";
-      console.error(errorMessage);
+    if (authError || !currentUser) {
+      const errorMessage = authError?.message ?? "User is not authenticated";
       setError(errorMessage);
-      return;
+      throw new Error(errorMessage);
     }
 
-    // Retrieve the receiver's ID and throw error if not found
     const { data: receiver, error: receiverError } = await supabase
       .from("profiles")
-      .select("*")
+      .select("id")
       .eq("id", friendId)
       .single();
 
     if (receiverError || !receiver) {
       const errorMessage = receiverError?.message ?? "User not found";
-      console.error(errorMessage);
       setError(errorMessage);
-      return;
+      throw new Error(errorMessage);
+    }
+
+    return { currentUserId: currentUser.id, targetUserId: receiver.id };
+  };
+
+  const addFriend = async (friendId: string) => {
+    setError(null);
+    const { currentUserId, targetUserId } =
+      await getAuthedUserAndTarget(friendId);
+
+    if (currentUserId === targetUserId) {
+      const errorMessage = "You cannot add yourself as a friend.";
+      setError(errorMessage);
+      throw new Error(errorMessage);
     }
 
     const { data: friend, error: friendError } = await supabase
       .from("friend")
       .insert({
-        user_id: sender.user.id,
-        friend_id: receiver.id,
+        user_id: currentUserId,
+        friend_id: targetUserId,
         accepted: false,
-      });
+      })
+      .select()
+      .single();
 
     if (friendError) {
-      console.error("Failed to add friend: ", friendError);
+      console.error("Failed to add friend:", friendError);
       setError(friendError.message);
-      return;
+      throw new Error(friendError.message);
     }
 
     await fetchFriends();
-
     return friend;
   };
 
   const deleteFriend = async (friendId: string) => {
-    // Retrieve the sender's ID and throw error if not found
-    const { data: sender, error: senderError } = await supabase.auth.getUser();
+    setError(null);
+    const { currentUserId, targetUserId } =
+      await getAuthedUserAndTarget(friendId);
 
-    if (senderError || !sender) {
-      const errorMessage = senderError?.message ?? "User is not authenticated";
-      console.error(errorMessage);
-      setError(errorMessage);
-      return;
-    }
-
-    // Retrieve the receiver's ID and throw error if not found
-    const { data: receiver, error: receiverError } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", friendId)
-      .single();
-
-    if (receiverError || !receiver) {
-      const errorMessage = receiverError?.message ?? "User not found";
-      console.error(errorMessage);
-      setError(errorMessage);
-      return;
-    }
-
-    const { data: friend, error: friendError } = await supabase
+    const { error: friendError } = await supabase
       .from("friend")
       .delete()
-      .eq("user_id", sender.user.id)
-      .eq("friend_id", receiver.id);
+      .or(
+        `and(user_id.eq.${currentUserId},friend_id.eq.${targetUserId}),and(user_id.eq.${targetUserId},friend_id.eq.${currentUserId})`,
+      );
 
     if (friendError) {
-      console.error("Failed to add friend: ", friendError);
+      console.error("Failed to delete friend:", friendError);
       setError(friendError.message);
-      return;
+      throw new Error(friendError.message);
     }
 
     await fetchFriends();
-
-    return friend;
   };
 
   const updateFriend = async (friendId: string) => {
-    // Retrieve the sender's ID and throw error if not found
-    const { data: sender, error: senderError } = await supabase.auth.getUser();
-
-    if (senderError || !sender) {
-      const errorMessage = senderError?.message ?? "User is not authenticated";
-      console.error(errorMessage);
-      setError(errorMessage);
-      return;
-    }
-
-    // Retrieve the receiver's ID and throw error if not found
-    const { data: receiver, error: receiverError } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", friendId)
-      .single();
-
-    if (receiverError || !receiver) {
-      const errorMessage = receiverError?.message ?? "User not found";
-      console.error(errorMessage);
-      setError(errorMessage);
-      return;
-    }
+    setError(null);
+    const { currentUserId, targetUserId } =
+      await getAuthedUserAndTarget(friendId);
 
     const { data: friend, error: friendError } = await supabase
       .from("friend")
       .update({ accepted: true })
-      .eq("user_id", sender.user.id)
-      .eq("friend_id", receiver.id);
+      .eq("user_id", targetUserId)
+      .eq("friend_id", currentUserId)
+      .select()
+      .single();
 
     if (friendError) {
-      console.error("Failed to accept friend request: ", friendError);
+      console.error("Failed to accept friend request:", friendError);
       setError(friendError.message);
-      return;
+      throw new Error(friendError.message);
     }
 
     await fetchFriends();
-
     return friend;
   };
 
