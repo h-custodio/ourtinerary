@@ -18,13 +18,14 @@ import {
 } from "@/components/ui/dialog";
 
 // Types & Custom Hooks
-import { Friend, FRIEND_TYPES, FriendType } from "@/types/friend";
+import { FRIEND_TYPES, FriendType } from "@/types/friend";
 import { useFriends } from "@/hooks/useFriends";
 
 // Utility Functions
 import { fetchFriendProfiles } from "@/utils/friendUtils";
 
 import FriendList from "./FriendList";
+import type { Tables } from "@/types/database.types";
 import type { User } from "@supabase/supabase-js";
 
 interface FriendHeaderProps {
@@ -32,9 +33,8 @@ interface FriendHeaderProps {
 }
 
 export default function FriendHeader({ user }: FriendHeaderProps) {
-  // Extract CRUD methods and status flags from the custom friends hook
-  // (If useFriends returns `friends` or `refetch`, use that instead of local `friends` state)
   const {
+    friends,
     error: friendError,
     loading,
     addFriend,
@@ -42,16 +42,12 @@ export default function FriendHeader({ user }: FriendHeaderProps) {
     deleteFriend,
   } = useFriends();
 
-  // State Management
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [filteredFriends, setFilteredFriends] = useState<User[]>([]);
-  const [friendId, setFriendId] = useState<string>("");
+  const [filteredUsers, setFilteredUsers] = useState<Tables<"profile">[]>([]);
+  const [friendEmail, setFriendEmail] = useState<string>("");
   const [friendType, setFriendType] = useState<FriendType>(
     FRIEND_TYPES.FRIENDS,
   );
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-
-  // Transient error message state for form validations and API errors
   const [formError, setFormError] = useState<string | null>(null);
 
   const showError = (message: string) => {
@@ -61,19 +57,22 @@ export default function FriendHeader({ user }: FriendHeaderProps) {
     }, 2500);
   };
 
-  const handleAdd = async (targetId: string) => {
-    if (!targetId.trim()) {
-      showError("Please enter a friend ID.");
+  const handleAdd = async (targetEmail: string) => {
+    const trimmed = targetEmail.trim();
+    if (!trimmed) {
+      showError("Please enter a friend's email.");
       return;
     }
 
     try {
-      await addFriend(targetId.trim());
-      setFriendId("");
+      await addFriend(trimmed);
+      setFriendEmail("");
       setIsDialogOpen(false);
-    } catch {
-      console.error("Error adding friend:", friendError);
-      showError("Failed to add friend");
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to add friend";
+      console.error("Error adding friend:", err);
+      showError(message);
     }
   };
 
@@ -102,7 +101,7 @@ export default function FriendHeader({ user }: FriendHeaderProps) {
         user,
         friendType,
       });
-      setFilteredFriends(profiles);
+      setFilteredUsers(profiles);
     }
 
     fetchTargetProfiles();
@@ -110,35 +109,34 @@ export default function FriendHeader({ user }: FriendHeaderProps) {
 
   return (
     <div className="flex-1 px-8 py-12 max-w-2xl mx-auto w-full text-foreground">
-      {/* Toast Error Banner */}
       {formError && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] rounded-md bg-red-500 px-4 py-3 text-sm text-white shadow-lg">
           {formError}
         </div>
       )}
 
-      {/* Header and Add Friend Dialog */}
       <div className="flex justify-between items-center">
         <h1 className="text-4xl font-black">Friends</h1>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger render={<Button size="lg">Add Friend</Button>} />
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Enter your Friend&apos;s ID</DialogTitle>
+              <DialogTitle>Enter your Friend&apos;s Email</DialogTitle>
             </DialogHeader>
             <Field>
-              <Label htmlFor="friendId">Friend ID</Label>
+              <Label htmlFor="friendEmail">Email</Label>
               <Input
-                id="friendId"
-                name="friendId"
-                value={friendId}
-                onChange={(e) => setFriendId(e.target.value)}
-                placeholder="john123"
+                id="friendEmail"
+                name="friendEmail"
+                type="email"
+                value={friendEmail}
+                onChange={(e) => setFriendEmail(e.target.value)}
+                placeholder="john@example.com"
               />
             </Field>
             <DialogFooter>
               <DialogClose render={<Button variant="outline">Cancel</Button>} />
-              <Button disabled={loading} onClick={() => handleAdd(friendId)}>
+              <Button disabled={loading} onClick={() => handleAdd(friendEmail)}>
                 Send Friend Request
               </Button>
             </DialogFooter>
@@ -146,7 +144,6 @@ export default function FriendHeader({ user }: FriendHeaderProps) {
         </Dialog>
       </div>
 
-      {/* Filter Tabs */}
       <div className="flex justify-start my-8 gap-2">
         <Button
           size="lg"
@@ -175,9 +172,8 @@ export default function FriendHeader({ user }: FriendHeaderProps) {
         </Button>
       </div>
 
-      {/* Friends List Render */}
       <FriendList
-        filteredFriends={filteredFriends}
+        filteredUsers={filteredUsers}
         friendType={friendType}
         handleUpdate={handleUpdate}
         handleDelete={handleDelete}

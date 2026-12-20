@@ -1,5 +1,6 @@
 import supabase from "@/lib/supabase/client";
 import { FRIEND_TYPES, FriendType, Friend } from "@/types/friend";
+import type { Tables } from "@/types/database.types";
 import type { User } from "@supabase/supabase-js";
 
 interface LoadFriendProfilesProps {
@@ -12,7 +13,7 @@ export async function fetchFriendProfiles({
   friends,
   user,
   friendType,
-}: LoadFriendProfilesProps): Promise<User[]> {
+}: LoadFriendProfilesProps): Promise<Tables<"profile">[]> {
   if (!user) {
     return [];
   }
@@ -49,8 +50,8 @@ export async function fetchFriendProfiles({
   }
 
   const { data: friendProfiles, error } = await supabase
-    .from("profiles")
-    .select("*")
+    .from("profile")
+    .select("id, email, name")
     .in("id", uniqueTargetIds);
 
   if (error) {
@@ -58,5 +59,5 @@ export async function fetchFriendProfiles({
     return [];
   }
 
-  return (friendProfiles ?? []) as User[];
+  return (friendProfiles ?? []) as Tables<"profile">[];
 }

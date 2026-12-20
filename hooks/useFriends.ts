@@ -32,7 +32,7 @@ export function useFriends() {
     fetchFriends();
   }, [fetchFriends]);
 
-  const getAuthedUserAndTarget = async (friendId: string) => {
+  const getAuthedUser = async () => {
     const { data, error: authError } = await supabase.auth.getUser();
     const currentUser = data?.user;
 
@@ -42,8 +42,12 @@ export function useFriends() {
       throw new Error(errorMessage);
     }
 
+    return currentUser;
+  };
+
+  const getTargetUserIdById = async (friendId: string) => {
     const { data: receiver, error: receiverError } = await supabase
-      .from("profiles")
+      .from("profile")
       .select("id")
       .eq("id", friendId)
       .single();
@@ -54,15 +58,33 @@ export function useFriends() {
       throw new Error(errorMessage);
     }
 
-    return { currentUserId: currentUser.id, targetUserId: receiver.id };
+    return receiver.id;
   };
 
-  const addFriend = async (friendId: string) => {
+  const addFriend = async (email: string) => {
     setError(null);
-    const { currentUserId, targetUserId } =
-      await getAuthedUserAndTarget(friendId);
+    const currentUser = await getAuthedUser();
+    const normalizedEmail = email.trim().toLowerCase();
 
-    if (currentUserId === targetUserId) {
+    const { data: receiver, error: receiverError } = await supabase
+      .from("profile")
+      .select("id, email")
+      .eq("email", normalizedEmail)
+      .maybeSingle();
+
+    if (receiverError) {
+      console.error("Profile lookup failed:", receiverError);
+      setError(receiverError.message);
+      throw new Error(receiverError.message);
+    }
+
+    if (!receiver) {
+      const errorMessage = "No user found with that email.";
+      setError(errorMessage);
+      throw new Error(errorMessage);
+    }
+
+    if (currentUser.id === receiver.id) {
       const errorMessage = "You cannot add yourself as a friend.";
       setError(errorMessage);
       throw new Error(errorMessage);
@@ -71,8 +93,8 @@ export function useFriends() {
     const { data: friend, error: friendError } = await supabase
       .from("friend")
       .insert({
-        user_id: currentUserId,
-        friend_id: targetUserId,
+        user_id: currentUser.id,
+        friend_id: receiver.id,
         accepted: false,
       })
       .select()
@@ -90,14 +112,14 @@ export function useFriends() {
 
   const deleteFriend = async (friendId: string) => {
     setError(null);
-    const { currentUserId, targetUserId } =
-      await getAuthedUserAndTarget(friendId);
+    const currentUser = await getAuthedUser();
+    const targetUserId = await getTargetUserIdById(friendId);
 
     const { error: friendError } = await supabase
       .from("friend")
       .delete()
       .or(
-        `and(user_id.eq.${currentUserId},friend_id.eq.${targetUserId}),and(user_id.eq.${targetUserId},friend_id.eq.${currentUserId})`,
+        `and(user_id.eq.${currentUser.id},friend_id.eq.${targetUserId}),and(user_id.eq.${targetUserId},friend_id.eq.${currentUser.id})`,
       );
 
     if (friendError) {
@@ -111,14 +133,14 @@ export function useFriends() {
 
   const updateFriend = async (friendId: string) => {
     setError(null);
-    const { currentUserId, targetUserId } =
-      await getAuthedUserAndTarget(friendId);
+    const currentUser = await getAuthedUser();
+    const targetUserId = await getTargetUserIdById(friendId);
 
     const { data: friend, error: friendError } = await supabase
       .from("friend")
       .update({ accepted: true })
       .eq("user_id", targetUserId)
-      .eq("friend_id", currentUserId)
+      .eq("friend_id", currentUser.id)
       .select()
       .single();
 

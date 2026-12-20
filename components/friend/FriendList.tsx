@@ -1,34 +1,36 @@
 "use client";
 
-import type { User } from "@supabase/supabase-js";
+import type { Tables } from "@/types/database.types";
 import { Button } from "@/components/ui/button";
 import { FRIEND_TYPES, FriendType } from "@/types/friend";
 
 interface FriendListProps {
-  filteredFriends: User[];
+  filteredUsers: Tables<"profile">[];
   friendType: FriendType;
   handleUpdate: (friendId: string) => Promise<void>;
   handleDelete: (friendId: string) => Promise<void>;
 }
 
 export default function FriendList({
-  filteredFriends,
+  filteredUsers,
   friendType,
   handleUpdate,
   handleDelete,
 }: FriendListProps) {
   return (
     <div>
-      {filteredFriends.length === 0 ? (
+      {filteredUsers.length === 0 ? (
         <p className="text-muted-foreground">No Friends Found</p>
       ) : (
-        filteredFriends.map((friend) => (
+        filteredUsers.map((user) => (
           <div
-            key={friend.id}
+            key={user.id}
             className="flex justify-between items-center border rounded-xl border-border bg-card p-3 mb-3 text-card-foreground shadow-sm"
           >
             {/* Profile Identifiers */}
-            <p className="pb-0 mb-0 font-bold">{friend.id}</p>
+            <p className="pb-0 mb-0 font-bold">
+              {user.name ?? user.email ?? user.id}
+            </p>
 
             {/* Contextual Action Buttons depending on active tab */}
             <div className="flex items-center gap-2">
@@ -37,7 +39,7 @@ export default function FriendList({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => handleDelete(friend.id)}
+                  onClick={() => handleDelete(user.id)}
                   className="rounded-full"
                 >
                   Remove
@@ -50,7 +52,7 @@ export default function FriendList({
                   <Button
                     variant="default"
                     size="sm"
-                    onClick={() => handleUpdate(friend.id)}
+                    onClick={() => handleUpdate(user.id)}
                     className="rounded-full"
                   >
                     Accept
@@ -58,7 +60,7 @@ export default function FriendList({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => handleDelete(friend.id)}
+                    onClick={() => handleDelete(user.id)}
                     className="rounded-full"
                   >
                     Decline
@@ -71,7 +73,7 @@ export default function FriendList({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => handleDelete(friend.id)}
+                  onClick={() => handleDelete(user.id)}
                   className="rounded-full"
                 >
                   Cancel
